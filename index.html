@@ -1,0 +1,778 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>ユニコスクール 進捗管理</title>
+<style>
+  :root {
+    --bg: #fdf7fb;
+    --text: #4a4351;
+    --sub: #8a8291;
+    --line: #ece4ee;
+    --white: #ffffff;
+    --shadow: 0 2px 8px rgba(120, 90, 120, 0.08);
+    /* category accents */
+    --cc: #f48fb1;        /* Claude Code */
+    --cc-bg: #fce4ec;
+    --ob: #a97fd0;        /* Obsidian */
+    --ob-bg: #ede4f6;
+    --api: #64b5e6;       /* API */
+    --api-bg: #e1f0fb;
+    --manus: #7ecb8a;     /* Manus */
+    --manus-bg: #e3f6e7;
+    /* status */
+    --todo: #b8b0c0;
+    --prog: #f0a94b;
+    --done: #62c288;
+    --overdue: #e35d6a;
+  }
+  * { box-sizing: border-box; }
+  body {
+    margin: 0;
+    font-family: "Hiragino Kaku Gothic ProN", "Yu Gothic", "Meiryo", sans-serif;
+    background: var(--bg);
+    color: var(--text);
+    line-height: 1.5;
+  }
+  .wrap { max-width: 1080px; margin: 0 auto; padding: 20px 16px 60px; }
+
+  header h1 {
+    font-size: 20px; margin: 6px 0 12px;
+    display: flex; align-items: center; gap: 8px;
+  }
+
+  /* ---- goal banner ---- */
+  .goal {
+    display: flex; align-items: center; gap: 12px; flex-wrap: wrap;
+    border-radius: 14px; padding: 13px 18px; margin-bottom: 16px; box-shadow: var(--shadow);
+  }
+  .goal-ico { font-size: 22px; line-height: 1; }
+  .goal-text { display: flex; flex-direction: column; gap: 1px; }
+  .goal-label { font-size: 11px; color: var(--sub); }
+  .goal-date { font-size: 16px; }
+  /* empty (invite) state */
+  .goal-empty {
+    background: linear-gradient(120deg, #fde7f1 0%, #f2e6fb 50%, #e6f0fb 100%);
+    border: 1.5px dashed #e6a9cf;
+  }
+  .goal-empty .goal-text b { font-size: 14px; }
+  .goal-empty .goal-text span { font-size: 12px; color: var(--sub); }
+  .goal-cta {
+    margin-left: auto; border: none; background: #6b5b73; color: #fff;
+    padding: 9px 18px; border-radius: 20px; font-size: 13px; font-weight: 600; cursor: pointer;
+    box-shadow: 0 2px 8px rgba(107,91,115,.3); transition: background .12s, transform .12s;
+  }
+  .goal-cta:hover { background: #584a5f; transform: translateY(-1px); }
+  /* set state */
+  .goal-set { background: var(--white); }
+  .goal-meta {
+    margin-left: auto; font-size: 13px; color: var(--text);
+    background: #f6eef4; padding: 6px 13px; border-radius: 20px;
+  }
+  .goal-meta b { font-size: 15px; }
+  .goal-over .goal-meta { background: #fde3e5; color: var(--overdue); font-weight: 600; }
+  .goal-done { background: linear-gradient(120deg,#e3f6e7,#d7f0f5); }
+  .goal-done .goal-meta { background: #cfeeda; color: #2f9d5b; font-weight: 700; }
+  .goal-edit-btn { margin-left: 8px; }
+  .goal-edit-btn, .g-save, .g-clear, .g-cancel {
+    border: 1px solid var(--line); background: #fff; color: var(--sub);
+    padding: 6px 13px; border-radius: 16px; font-size: 12px; cursor: pointer;
+  }
+  .goal-edit-btn:hover, .g-clear:hover, .g-cancel:hover { border-color: #d9b9d0; }
+  .g-save { background: #6b5b73; color: #fff; border-color: #6b5b73; }
+  .goal input[type=date] {
+    border: 1px solid var(--line); border-radius: 10px; padding: 7px 10px;
+    font-size: 13px; font-family: inherit; color: var(--text);
+  }
+  .goal-edit-mode { background: var(--white); }
+
+  /* ---- summary ---- */
+  .summary {
+    background: var(--white); border-radius: 16px; padding: 12px 18px;
+    box-shadow: var(--shadow); margin-bottom: 16px;
+  }
+  .sum-top {
+    display: flex; justify-content: space-between; align-items: center;
+    gap: 8px 16px; flex-wrap: wrap; margin-bottom: 8px;
+  }
+  .summary .overall {
+    display: flex; align-items: baseline; gap: 9px;
+  }
+  .summary .overall .pct { font-size: 26px; font-weight: 700; }
+  .summary .overall .lbl { color: var(--sub); font-size: 13px; }
+  /* goal, inline & compact inside the summary card */
+  .summary .goal {
+    margin: 0; padding: 0; box-shadow: none; border: none !important;
+    background: transparent !important; border-radius: 0;
+  }
+  .bar {
+    height: 13px; background: var(--line); border-radius: 8px; overflow: hidden;
+  }
+  .bar > span {
+    display: block; height: 100%; border-radius: 8px; transition: width .5s;
+    background: linear-gradient(90deg, #ff6fb5, #ff9a7a, #ffd166, #5fe0b0, #5cc8ff, #b18cff, #ff6fb5);
+    background-size: 220% 100%;
+    animation: shimmer 3.5s linear infinite;
+    box-shadow: 0 0 8px rgba(255, 130, 190, .45);
+  }
+  @keyframes shimmer {
+    0% { background-position: 0% 50%; }
+    100% { background-position: 220% 50%; }
+  }
+  .cat-stats { display: flex; flex-wrap: nowrap; gap: 10px; margin-top: 10px; overflow-x: auto; }
+  .cat-stat { flex: 1 1 0; min-width: 0; }
+  .cat-stat .cs-name { display: flex; align-items: center; gap: 5px; margin-bottom: 4px; }
+  .cat-stat .cs-dot { width: 8px; height: 8px; border-radius: 50%; flex: none; }
+  .cat-stat .cs-label { font-size: 11px; font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .cat-stat .cs-barrow { display: flex; align-items: center; gap: 6px; }
+  .cat-stat .mini { flex: 1; height: 6px; background: var(--line); border-radius: 4px; overflow: hidden; min-width: 24px; }
+  .cat-stat .mini > span { display: block; height: 100%; }
+  .cat-stat .cs-count { font-size: 10px; color: var(--sub); white-space: nowrap; flex: none; }
+
+  /* ---- toolbar ---- */
+  .toolbar {
+    display: flex; flex-wrap: wrap; gap: 10px; align-items: center;
+    margin-bottom: 20px; justify-content: space-between;
+  }
+  .filters { display: flex; flex-wrap: wrap; gap: 6px; }
+  .filters button {
+    border: 1px solid var(--line); background: var(--white); color: var(--sub);
+    padding: 6px 14px; border-radius: 20px; font-size: 13px; cursor: pointer;
+    transition: all .15s;
+  }
+  .filters button:hover { border-color: #d9b9d0; }
+  .filters button.active { background: #6b5b73; color: #fff; border-color: #6b5b73; }
+  .actions { display: flex; gap: 6px; }
+  .actions button {
+    border: 1px solid var(--line); background: var(--white); color: var(--sub);
+    padding: 6px 12px; border-radius: 20px; font-size: 12px; cursor: pointer;
+  }
+  .actions button:hover { border-color: #d9b9d0; }
+  .actions button.danger:hover { border-color: var(--overdue); color: var(--overdue); }
+
+  /* ---- category section ---- */
+  .cat { margin-bottom: 30px; }
+  .cat > h2 {
+    font-size: 17px; margin: 0 0 12px; display: flex; align-items: center; gap: 10px;
+  }
+  .cat > h2 .dot { width: 12px; height: 12px; border-radius: 50%; }
+  .cat > h2 .count { font-size: 12px; color: var(--sub); font-weight: 400; }
+  .cat-link {
+    color: inherit; text-decoration: none; display: inline-flex; align-items: center; gap: 4px;
+    transition: color .12s;
+  }
+  .cat-link:hover { color: #c2559a; text-decoration: underline; }
+  .cat-link .ext { font-size: 12px; color: var(--sub); }
+  .cat-link:hover .ext { color: #c2559a; }
+
+  .grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(158px, 1fr)); gap: 9px; }
+
+  .card {
+    background: var(--white); border-radius: 11px; padding: 9px 10px 8px;
+    box-shadow: var(--shadow); cursor: pointer; position: relative;
+    border: 2px solid transparent; transition: transform .12s, box-shadow .12s;
+    display: flex; flex-direction: column; min-height: 78px;
+  }
+  .card:hover { transform: translateY(-2px); box-shadow: 0 6px 16px rgba(120,90,120,.16); }
+  .card .tag {
+    display: inline-block; font-size: 9px; color: #fff; padding: 1px 7px;
+    border-radius: 9px; align-self: flex-start; margin-bottom: 5px;
+  }
+  .card .title { font-size: 12px; font-weight: 600; flex: 1; line-height: 1.35; }
+  .card .num { font-size: 10px; color: var(--sub); margin-top: 5px; }
+  .card .dates { font-size: 10px; color: var(--sub); margin-top: 4px; display: flex; flex-wrap: wrap; gap: 6px; }
+  .card .dates span.warn { color: var(--overdue); font-weight: 600; }
+  .badge {
+    position: absolute; top: 8px; right: 8px; font-size: 9px; font-weight: 600;
+    padding: 2px 7px; border-radius: 9px; color: #fff;
+  }
+  .badge.todo { background: var(--todo); }
+  .badge.progress { background: var(--prog); }
+  .badge.done { background: var(--done); }
+  /* completed = deeper shade of the SAME category color + hanamaru mark */
+  .card.is-done {
+    font-weight: 600;
+    box-shadow: 0 4px 16px rgba(120, 90, 120, .22);
+  }
+  .card.is-done .title { color: #fff; text-shadow: 0 1px 2px rgba(0,0,0,.12); }
+  .card.is-done .tag { background: rgba(255,255,255,.35) !important; color: #fff; }
+  .card.is-done .num { color: rgba(255,255,255,.85); }
+  .card.is-done .dates { color: rgba(255,255,255,.92); }
+  /* light-colored categories (e.g. yellow) need dark text when completed */
+  .card.is-done.dark-text .title { color: #5a4a15; text-shadow: none; }
+  .card.is-done.dark-text .tag { background: rgba(0,0,0,.14) !important; color: #5a4a15; }
+  .card.is-done.dark-text .num { color: rgba(60,50,10,.7); }
+  .card.is-done.dark-text .dates { color: rgba(60,50,10,.78); }
+  /* red hanamaru mark, large, bottom-right, overlapping the title text */
+  .hanamaru {
+    position: absolute; right: 0; bottom: -2px; width: 60px; height: 60px;
+    pointer-events: none; z-index: 3;
+    filter: drop-shadow(0 1px 1px rgba(0,0,0,.18));
+    animation: pop .5s cubic-bezier(.2,1.4,.4,1) both;
+  }
+  .hanamaru svg { width: 100%; height: 100%; display: block; }
+  @keyframes pop {
+    0% { transform: scale(0) rotate(-40deg); }
+    100% { transform: scale(1) rotate(0); }
+  }
+  .card.is-overdue { border-color: var(--overdue); }
+  .card.hidden { display: none; }
+
+  /* ---- confetti ---- */
+  .confetti {
+    position: fixed; top: -14px; width: 9px; height: 14px; border-radius: 2px;
+    z-index: 100; pointer-events: none; animation: fall 1.5s ease-in forwards;
+  }
+  @keyframes fall {
+    0% { transform: translate(0,0) rotate(0); opacity: 1; }
+    100% { transform: translate(var(--x), 106vh) rotate(var(--r)); opacity: .9; }
+  }
+
+  /* ---- modal ---- */
+  .overlay {
+    position: fixed; inset: 0; background: rgba(60,45,60,.45);
+    display: none; align-items: center; justify-content: center; padding: 16px; z-index: 50;
+  }
+  .overlay.open { display: flex; }
+  .modal {
+    background: #fff; border-radius: 16px; width: 100%; max-width: 440px;
+    padding: 22px; box-shadow: 0 12px 40px rgba(0,0,0,.25); max-height: 90vh; overflow: auto;
+  }
+  .modal h3 { margin: 0 0 4px; font-size: 15px; }
+  .modal .m-num { color: var(--sub); font-size: 12px; margin-bottom: 16px; }
+  .modal label { display: block; font-size: 12px; color: var(--sub); margin: 14px 0 6px; }
+  .status-pick { display: flex; gap: 8px; }
+  .status-pick button {
+    flex: 1; border: 1px solid var(--line); background: #fff; padding: 8px; border-radius: 10px;
+    font-size: 13px; cursor: pointer; color: var(--sub);
+  }
+  .status-pick button.sel[data-s="todo"] { background: var(--todo); color:#fff; border-color: var(--todo); }
+  .status-pick button.sel[data-s="progress"] { background: var(--prog); color:#fff; border-color: var(--prog); }
+  .status-pick button.sel[data-s="done"] { background: var(--done); color:#fff; border-color: var(--done); }
+  .modal input[type=date], .modal textarea {
+    width: 100%; border: 1px solid var(--line); border-radius: 10px; padding: 9px 10px;
+    font-size: 13px; font-family: inherit; color: var(--text);
+  }
+  .modal textarea { resize: vertical; min-height: 64px; }
+  .modal .m-actions { display: flex; justify-content: flex-end; gap: 8px; margin-top: 22px; }
+  .modal .m-actions button {
+    border: none; padding: 9px 18px; border-radius: 10px; font-size: 13px; cursor: pointer;
+  }
+  .btn-primary { background: #6b5b73; color: #fff; }
+  .btn-ghost { background: var(--line); color: var(--text); }
+
+  @media (max-width: 560px) {
+    .grid { grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: 10px; }
+    .card { min-height: 110px; }
+    .summary .overall .pct { font-size: 24px; }
+    .toolbar { flex-direction: column; align-items: stretch; }
+  }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <header>
+    <h1>🦄 ユニコスクール 進捗管理</h1>
+  </header>
+
+  <div class="summary">
+    <div class="sum-top">
+      <div class="overall">
+        <span class="pct" id="overallPct">0%</span>
+        <span class="lbl"><b id="doneCount">0</b> / <span id="totalCount">0</span> 課題 完了</span>
+      </div>
+      <div id="goalBanner"></div>
+    </div>
+    <div class="bar"><span id="overallBar" style="width:0%"></span></div>
+    <div class="cat-stats" id="catStats"></div>
+  </div>
+
+  <div class="toolbar">
+    <div class="filters" id="filters">
+      <button data-f="all" class="active">すべて</button>
+      <button data-f="todo">未着手</button>
+      <button data-f="progress">進行中</button>
+      <button data-f="done">完了</button>
+    </div>
+    <div class="actions">
+      <button id="btnExport">書き出し</button>
+      <button id="btnImport">読み込み</button>
+      <button id="btnReset" class="danger">リセット</button>
+      <input type="file" id="fileInput" accept="application/json" hidden>
+    </div>
+  </div>
+
+  <div id="cats"></div>
+</div>
+
+<!-- edit modal -->
+<div class="overlay" id="overlay">
+  <div class="modal">
+    <h3 id="mTitle"></h3>
+    <div class="m-num" id="mNum"></div>
+
+    <label>ステータス</label>
+    <div class="status-pick" id="mStatus">
+      <button data-s="todo">未着手</button>
+      <button data-s="progress">進行中</button>
+      <button data-s="done">完了</button>
+    </div>
+
+    <label>目標完了日</label>
+    <input type="date" id="mTarget">
+
+    <label>完了日</label>
+    <input type="date" id="mDone">
+
+    <label>メモ</label>
+    <textarea id="mMemo" placeholder="つまずいた点・参考リンクなど"></textarea>
+
+    <div class="m-actions">
+      <button class="btn-ghost" id="mCancel">閉じる</button>
+      <button class="btn-primary" id="mSave">保存</button>
+    </div>
+  </div>
+</div>
+
+<script>
+/* ===== curriculum data (readable courses from screenshots) ===== */
+const CATEGORIES = [
+  {
+    id: "cc", name: "Claude Code 編", color: "var(--cc)", bg: "var(--cc-bg)", deep: "#f48fb1",
+    url: "https://agent.uniko-school.com/pages/323a6ea3-0d5d-804e-bef3-d7ea715818ea",
+    courses: [
+      ["1-00", "Claude Code デスクトップ版を導入してみよう【導入】"],
+      ["1-01", "公式プラグインを導入してみよう【入門】"],
+      ["1-02", "SubAgentを作って起動してみよう【入門】"],
+      ["1-03", "Skillsを作って発動してみよう【入門】"],
+      ["1-04", "SubAgentにSkillsを紐づけて自動ロードさせよう【入門】"],
+      ["1-05", "Skillsでエージェントを連携しよう【入門】"],
+      ["1-06", "Claude in Chromeでブラウザを自動操作しよう【入門】"],
+      ["1-07", "Githubを使ってソースを管理しよう【入門】"],
+      ["1-08", "ポートフォリオサイトを作ってみよう【入門】"],
+      ["1-09", "コードレビューをしてみよう【基礎】"],
+      ["1-10", "Claude Code Agent Teams でマルチエージェント協調を体験しよう【基礎】"],
+      ["1-11", "AIに全実行許可を与える「許可をバイパス」を使ってみよう【基礎】"],
+      ["1-12", "API活用フローをスキル化して反復作業を簡単に再現してみよう【実践】"],
+      ["1-13", "【最低課金10ドル】ユニコ式Remotion Skillsで動画編集をしてみよう【実践】"],
+      ["1-14", "Planモードと /goal を試そう【実践】"],
+      ["1-15", "/loop で『見張り作業』をAIに任せよう【実践】"],
+    ]
+  },
+  {
+    id: "ob", name: "Obsidian 編", color: "var(--ob)", bg: "var(--ob-bg)", deep: "#b98fe0",
+    url: "https://agent.uniko-school.com/pages/323a6ea3-0d5d-8099-8eba-d21ee0a3e769",
+    courses: [
+      ["2-01", "Obsidian基本設定、日本語化とClaudeデスクトップアプリと連携した環境を作ろう"],
+      ["2-02", "YouTubeから情報取得して動画をテキスト化しよう"],
+      ["2-03", "音声をテキスト化する文字起こしシステムを作ろう"],
+      ["2-04", "整理した情報からブログ記事を作ろう"],
+      ["2-05", "ブログ記事を図解や解説記事などに展開しよう"],
+      ["2-06", "GitHubリポジトリで保管庫を管理しよう"],
+    ]
+  },
+  {
+    id: "api", name: "API利用 編", color: "var(--api)", bg: "var(--api-bg)", deep: "#7cc3ed",
+    url: "https://agent.uniko-school.com/pages/323a6ea3-0d5d-809e-af51-c51ddfc982cf",
+    courses: [
+      ["3-00", "Bitwarden Secrets Manager で .env を卒業しよう【上級】"],
+      ["3-01", "【最低課金10ドル】GPT Images 2.0のAPIで画像生成をしてみよう"],
+      ["3-02", "【最低課金5ドル】X APIでバズる投稿を生成して自動投稿してみよう"],
+      ["3-03", "CodexAppServer経由でgpt-image-2を使い、Claude上で画像生成しよう"],
+      ["3-04", "Hooks と Permissions で危険操作を止めよう【上級】"],
+    ]
+  },
+  {
+    id: "manus", name: "Manus 編", color: "var(--manus)", bg: "var(--manus-bg)", deep: "#63c07f",
+    url: "https://agent.uniko-school.com/pages/323a6ea3-0d5d-80f6-8ba8-c8acd5d1f4ef",
+    courses: [
+      ["4-01", "テトリスをつくろう！"],
+      ["4-02", "デザインをこだわったHPをつくろう！"],
+      ["4-03", "最新情報を毎朝届けるLINE公式アカウントを作成しよう"],
+      ["4-04", "スマホ用アプリを開発して、スマホ端末で動かしてみよう"],
+    ]
+  },
+  {
+    id: "nlm", name: "NotebookLM 編", color: "#5aa9e6", bg: "#e6f1fb", deep: "#5aa9e6",
+    url: "https://agent.uniko-school.com/pages/323a6ea3-0d5d-8097-9042-c2e35858e038",
+    courses: [
+      ["5-01", "情報を凝縮した図解を作ってみよう"],
+      ["5-02", "絵本形式でスライドを作成してみよう"],
+      ["5-03", "スタイルを指定して動画を作ってみよう"],
+    ]
+  },
+  {
+    id: "aisb", name: "AI Studio Build 編", color: "#38bcae", bg: "#e2f5f2", deep: "#38bcae",
+    url: "https://agent.uniko-school.com/pages/323a6ea3-0d5d-801a-9ba1-d14e1257df43",
+    courses: [
+      ["6-01", "デザインを指定してWebサイトを作ろう"],
+      ["6-02", "最新情報を調査するリサーチアプリを作ろう"],
+      ["6-03", "作業の流れを分解して図解するアプリを作ろう"],
+      ["6-04", "画像からテキスト抽出をするアプリを作ろう"],
+      ["6-05", "デプロイしたアプリに独自ドメインをマッピングしよう【上級】"],
+    ]
+  },
+  {
+    id: "mind", name: "MindMap 編", color: "#94c24f", bg: "#f0f6e0", deep: "#94c24f",
+    url: "https://agent.uniko-school.com/pages/323a6ea3-0d5d-80d7-be39-c5f6f201f2aa",
+    courses: [
+      ["7-01", "YAML形式のプロンプトを習得しよう"],
+    ]
+  },
+  {
+    id: "gss", name: "Google スプレッドシート 編", color: "#5cb576", bg: "#e8f6ec", deep: "#5cb576",
+    url: "https://agent.uniko-school.com/pages/323a6ea3-0d5d-80c5-a468-ca83e61d0049",
+    courses: [
+      ["8-01", "ピボットテーブルを作ってみよう"],
+      ["8-02", "グラフを作ってみよう"],
+    ]
+  },
+  {
+    id: "ndb", name: "Notion DB 編", color: "#f0c53f", bg: "#fdf6d8", deep: "#f2ca3f", dark: true,
+    url: "https://agent.uniko-school.com/pages/323a6ea3-0d5d-80a0-b343-e549b68f4431",
+    courses: [
+      ["9-01", "複数ユーザーのXポストデータを統合して視覚的にまとめてみよう"],
+      ["9-02", "LINE広告データを分析してみよう"],
+      ["9-03", "ECサイトの売上げを集計して疑似的ピボットテーブルを作ってみよう"],
+      ["9-04", "X APIを活用して X ポストをNotionにインポートしよう"],
+      ["9-05", "Xポストの分析データや解析ビューを作ろう"],
+    ]
+  },
+];
+
+/* ===== state ===== */
+const STORAGE_KEY = "uniko-progress-v1";
+let progress = load();     // { "1-00": {status, target, done, memo}, ... }
+let filter = "all";
+let editingId = null;
+
+function load() {
+  try { return JSON.parse(localStorage.getItem(STORAGE_KEY)) || {}; }
+  catch { return {}; }
+}
+function save() { localStorage.setItem(STORAGE_KEY, JSON.stringify(progress)); }
+
+function getRec(id) {
+  return progress[id] || { status: "todo", target: "", done: "", memo: "" };
+}
+
+const STATUS_LABEL = { todo: "未着手", progress: "進行中", done: "完了" };
+
+/* red hanamaru (花丸) mark, built once as an SVG string */
+const HANAMARU = (function () {
+  const cx = 50, cy = 50, red = "#e23b30";
+  function scallop(n, rv, rp) {
+    let d = "";
+    for (let i = 0; i < n; i++) {
+      const a0 = (i / n) * 2 * Math.PI - Math.PI / 2;
+      const a1 = ((i + 1) / n) * 2 * Math.PI - Math.PI / 2;
+      const am = (a0 + a1) / 2;
+      const x0 = cx + rv * Math.cos(a0), y0 = cy + rv * Math.sin(a0);
+      const xm = cx + rp * Math.cos(am), ym = cy + rp * Math.sin(am);
+      const x1 = cx + rv * Math.cos(a1), y1 = cy + rv * Math.sin(a1);
+      if (i === 0) d += `M${x0.toFixed(1)} ${y0.toFixed(1)}`;
+      d += `Q${xm.toFixed(1)} ${ym.toFixed(1)} ${x1.toFixed(1)} ${y1.toFixed(1)}`;
+    }
+    return d + "Z";
+  }
+  let spiral = "";
+  const turns = 2.4, steps = 64, rmax = 16;
+  for (let i = 0; i <= steps; i++) {
+    const t = i / steps, ang = t * turns * 2 * Math.PI, r = t * rmax;
+    const x = cx + r * Math.cos(ang), y = cy + r * Math.sin(ang);
+    spiral += (i === 0 ? "M" : "L") + `${x.toFixed(1)} ${y.toFixed(1)}`;
+  }
+  return `<svg viewBox="0 0 100 100" xmlns="http://www.w3.org/2000/svg">` +
+    `<path d="${scallop(12, 33, 47)}" fill="none" stroke="${red}" stroke-width="4.5" stroke-linejoin="round"/>` +
+    `<path d="${spiral}" fill="none" stroke="${red}" stroke-width="4.5" stroke-linecap="round"/>` +
+    `</svg>`;
+})();
+
+function todayStr() {
+  const d = new Date();
+  return d.toISOString().slice(0, 10);
+}
+function isOverdue(rec) {
+  return rec.status !== "done" && rec.target && rec.target < todayStr();
+}
+
+/* ===== goal (overall completion target) ===== */
+const GOAL_KEY = "uniko-goal-v1";
+let goalDate = localStorage.getItem(GOAL_KEY) || "";
+let goalEditing = false;
+
+function daysUntil(d) {
+  return Math.round((new Date(d) - new Date(todayStr())) / 86400000);
+}
+
+function renderGoal() {
+  const el = document.getElementById("goalBanner");
+  const all = CATEGORIES.flatMap(c => c.courses);
+  const remaining = all.filter(c => getRec(c[0]).status !== "done").length;
+
+  if (goalEditing) {
+    el.className = "goal goal-edit-mode";
+    el.innerHTML =
+      `<span class="goal-ico">🎯</span><span class="goal-label">完了目標日</span>` +
+      `<input type="date" id="goalInput" value="${goalDate}">` +
+      `<button class="g-save" id="goalSave">保存</button>` +
+      (goalDate ? `<button class="g-clear" id="goalClear">クリア</button>` : "") +
+      `<button class="g-cancel" id="goalCancel">キャンセル</button>`;
+    document.getElementById("goalSave").onclick = () => {
+      const v = document.getElementById("goalInput").value;
+      if (!v) return;
+      goalDate = v; localStorage.setItem(GOAL_KEY, goalDate); goalEditing = false; renderGoal();
+    };
+    const clr = document.getElementById("goalClear");
+    if (clr) clr.onclick = () => { goalDate = ""; localStorage.removeItem(GOAL_KEY); goalEditing = false; renderGoal(); };
+    document.getElementById("goalCancel").onclick = () => { goalEditing = false; renderGoal(); };
+    return;
+  }
+
+  if (!goalDate) {
+    el.className = "goal goal-empty";
+    el.innerHTML = `<button class="goal-cta" id="goalSet">🎯 完了目標日を設定する</button>`;
+    document.getElementById("goalSet").onclick = () => { goalEditing = true; renderGoal(); };
+    return;
+  }
+
+  const days = daysUntil(goalDate);
+  let cls = "goal goal-set", meta;
+  if (remaining === 0) { cls += " goal-done"; meta = "🎉 全課題クリア！おめでとう！"; }
+  else if (days < 0) { cls += " goal-over"; meta = `目標日を <b>${-days}</b> 日超過 ・ 残り <b>${remaining}</b> 課題`; }
+  else if (days === 0) { meta = `<b>今日</b>が目標日！ ・ 残り <b>${remaining}</b> 課題`; }
+  else { meta = `あと <b>${days}</b> 日 ・ 残り <b>${remaining}</b> 課題`; }
+  el.className = cls;
+  el.innerHTML =
+    `<span class="goal-ico">🎯</span>` +
+    `<div class="goal-text"><span class="goal-label">完了目標</span>` +
+    `<b class="goal-date">${goalDate}</b></div>` +
+    `<span class="goal-meta">${meta}</span>` +
+    `<button class="goal-edit-btn" id="goalEditBtn">変更</button>`;
+  document.getElementById("goalEditBtn").onclick = () => { goalEditing = true; renderGoal(); };
+}
+
+/* ===== render ===== */
+function render() {
+  renderGoal();
+  renderCats();
+  renderSummary();
+  applyFilter();
+}
+
+function renderCats() {
+  const root = document.getElementById("cats");
+  root.innerHTML = "";
+  CATEGORIES.forEach(cat => {
+    const sec = document.createElement("section");
+    sec.className = "cat";
+    const done = cat.courses.filter(c => getRec(c[0]).status === "done").length;
+    sec.innerHTML =
+      `<h2><span class="dot" style="background:${cat.color}"></span>` +
+      `<a class="cat-link" href="${cat.url}" target="_blank" rel="noopener">${cat.name}<span class="ext">↗</span></a>` +
+      `<span class="count">${done}/${cat.courses.length}</span></h2>`;
+    const grid = document.createElement("div");
+    grid.className = "grid";
+    cat.courses.forEach(c => grid.appendChild(makeCard(cat, c)));
+    sec.appendChild(grid);
+    root.appendChild(sec);
+  });
+}
+
+function makeCard(cat, course) {
+  const [id, title] = course;
+  const rec = getRec(id);
+  const el = document.createElement("div");
+  el.className = "card";
+  el.dataset.id = id;
+  el.dataset.status = rec.status;
+  if (rec.status === "done") el.classList.add("is-done");
+  const overdue = isOverdue(rec);
+  if (overdue) el.classList.add("is-overdue");
+  const isDone = rec.status === "done";
+  el.style.background = isDone ? cat.deep : cat.bg;
+  if (isDone) {
+    el.style.borderColor = cat.deep;
+    if (cat.dark) el.classList.add("dark-text");
+  }
+
+  const dates = [];
+  if (rec.target) dates.push(`<span class="${overdue ? "warn" : ""}">🎯 ${rec.target}${overdue ? " 期限超過" : ""}</span>`);
+  if (rec.done) dates.push(`<span>✓ ${rec.done}</span>`);
+
+  el.innerHTML =
+    `<span class="tag" style="background:${cat.color}">${cat.name}</span>` +
+    `<span class="badge ${rec.status}">${STATUS_LABEL[rec.status]}</span>` +
+    (isDone ? `<span class="hanamaru">${HANAMARU}</span>` : "") +
+    `<div class="title">${escapeHtml(title)}</div>` +
+    `<div class="num">${id}</div>` +
+    (dates.length ? `<div class="dates">${dates.join("")}</div>` : "");
+  el.addEventListener("click", () => openModal(id, title));
+  return el;
+}
+
+function renderSummary() {
+  const all = CATEGORIES.flatMap(c => c.courses);
+  const total = all.length;
+  const done = all.filter(c => getRec(c[0]).status === "done").length;
+  const pct = total ? Math.round(done / total * 100) : 0;
+  document.getElementById("overallPct").textContent = pct + "%";
+  document.getElementById("doneCount").textContent = done;
+  document.getElementById("totalCount").textContent = total;
+  document.getElementById("overallBar").style.width = pct + "%";
+
+  const cs = document.getElementById("catStats");
+  cs.innerHTML = "";
+  CATEGORIES.forEach(cat => {
+    const t = cat.courses.length;
+    const d = cat.courses.filter(c => getRec(c[0]).status === "done").length;
+    const p = t ? Math.round(d / t * 100) : 0;
+    const div = document.createElement("div");
+    div.className = "cat-stat";
+    div.title = `${cat.name} ${d}/${t}`;
+    div.innerHTML =
+      `<div class="cs-name"><span class="cs-dot" style="background:${cat.color}"></span>` +
+      `<span class="cs-label">${cat.name}</span></div>` +
+      `<div class="cs-barrow"><span class="mini"><span style="width:${p}%;background:${cat.color}"></span></span>` +
+      `<span class="cs-count">${d}/${t}</span></div>`;
+    cs.appendChild(div);
+  });
+}
+
+function applyFilter() {
+  document.querySelectorAll(".card").forEach(card => {
+    const show = filter === "all" || card.dataset.status === filter;
+    card.classList.toggle("hidden", !show);
+  });
+  // hide empty categories
+  document.querySelectorAll(".cat").forEach(sec => {
+    const anyVisible = sec.querySelector(".card:not(.hidden)");
+    sec.style.display = anyVisible ? "" : "none";
+  });
+}
+
+function escapeHtml(s) {
+  return s.replace(/[&<>"']/g, m => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[m]));
+}
+
+/* ===== modal ===== */
+function openModal(id, title) {
+  editingId = id;
+  const rec = getRec(id);
+  document.getElementById("mTitle").textContent = title;
+  document.getElementById("mNum").textContent = id;
+  document.getElementById("mTarget").value = rec.target || "";
+  document.getElementById("mDone").value = rec.done || "";
+  document.getElementById("mMemo").value = rec.memo || "";
+  setStatusPick(rec.status);
+  document.getElementById("overlay").classList.add("open");
+}
+function closeModal() {
+  document.getElementById("overlay").classList.remove("open");
+  editingId = null;
+}
+let pickedStatus = "todo";
+function setStatusPick(s) {
+  pickedStatus = s;
+  document.querySelectorAll("#mStatus button").forEach(b => {
+    b.classList.toggle("sel", b.dataset.s === s);
+  });
+}
+document.querySelectorAll("#mStatus button").forEach(b => {
+  b.addEventListener("click", () => {
+    setStatusPick(b.dataset.s);
+    // auto-fill completion date when marking done
+    if (b.dataset.s === "done" && !document.getElementById("mDone").value) {
+      document.getElementById("mDone").value = todayStr();
+    }
+  });
+});
+document.getElementById("mSave").addEventListener("click", () => {
+  if (!editingId) return;
+  const wasDone = getRec(editingId).status === "done";
+  progress[editingId] = {
+    status: pickedStatus,
+    target: document.getElementById("mTarget").value,
+    done: document.getElementById("mDone").value,
+    memo: document.getElementById("mMemo").value.trim(),
+  };
+  save();
+  closeModal();
+  render();
+  if (pickedStatus === "done" && !wasDone) celebrate();
+});
+
+function celebrate() {
+  const colors = ["#f48fb1", "#7ecb8a", "#64b5e6", "#f0a94b", "#a97fd0", "#ffd166"];
+  for (let i = 0; i < 40; i++) {
+    const c = document.createElement("div");
+    c.className = "confetti";
+    c.style.left = Math.random() * 100 + "vw";
+    c.style.background = colors[i % colors.length];
+    c.style.setProperty("--x", (Math.random() * 2 - 1) * 160 + "px");
+    c.style.setProperty("--r", (Math.random() * 720 - 360) + "deg");
+    c.style.animationDelay = (Math.random() * 0.18).toFixed(2) + "s";
+    c.style.width = (7 + Math.random() * 5).toFixed(0) + "px";
+    document.body.appendChild(c);
+    setTimeout(() => c.remove(), 1750);
+  }
+}
+document.getElementById("mCancel").addEventListener("click", closeModal);
+document.getElementById("overlay").addEventListener("click", e => {
+  if (e.target.id === "overlay") closeModal();
+});
+
+/* ===== toolbar ===== */
+document.getElementById("filters").addEventListener("click", e => {
+  if (e.target.tagName !== "BUTTON") return;
+  filter = e.target.dataset.f;
+  document.querySelectorAll("#filters button").forEach(b => b.classList.toggle("active", b === e.target));
+  applyFilter();
+});
+
+document.getElementById("btnExport").addEventListener("click", () => {
+  const blob = new Blob([JSON.stringify(progress, null, 2)], { type: "application/json" });
+  const a = document.createElement("a");
+  a.href = URL.createObjectURL(blob);
+  a.download = `uniko-progress-${todayStr()}.json`;
+  a.click();
+  URL.revokeObjectURL(a.href);
+});
+
+document.getElementById("btnImport").addEventListener("click", () => {
+  document.getElementById("fileInput").click();
+});
+document.getElementById("fileInput").addEventListener("change", e => {
+  const file = e.target.files[0];
+  if (!file) return;
+  const reader = new FileReader();
+  reader.onload = () => {
+    try {
+      const data = JSON.parse(reader.result);
+      if (typeof data !== "object" || Array.isArray(data)) throw new Error();
+      progress = data;
+      save();
+      render();
+      alert("進捗を読み込みました。");
+    } catch {
+      alert("ファイルを読み込めませんでした。正しいJSONか確認してください。");
+    }
+    e.target.value = "";
+  };
+  reader.readAsText(file);
+});
+
+document.getElementById("btnReset").addEventListener("click", () => {
+  if (confirm("全課題の進捗をリセットします。この操作は取り消せません。よろしいですか？")) {
+    progress = {};
+    save();
+    render();
+  }
+});
+
+/* ===== init ===== */
+render();
+</script>
+</body>
+</html>
